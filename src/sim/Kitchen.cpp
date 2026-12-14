@@ -848,8 +848,10 @@ namespace hc
 			return;
 		}
 		_heat.Add(_temp, a_dt);
-		_rise = m::Min(1.15, _rise + m::Max(0.0, _temp - 0.3) * 0.07 * a_dt);
-		_brown += m::Max(0.0, _temp - 0.4) * 0.075 * a_dt * (0.4 + 0.6 * m::Min(1.0, _rise));
+		// (3.2 times the bake it had: golden in about 44 s in a hot oven instead of 96, burnt some 14 s past it)
+		constexpr double kBakeSpeed = 3.2;
+		_rise = m::Min(1.15, _rise + m::Max(0.0, _temp - 0.3) * 0.07 * kBakeSpeed * a_dt);
+		_brown += m::Max(0.0, _temp - 0.4) * 0.075 * kBakeSpeed * a_dt * (0.4 + 0.6 * m::Min(1.0, _rise));
 	}
 
 	Result Oven::Score() const
