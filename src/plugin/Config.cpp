@@ -88,6 +88,7 @@ namespace Config
 		}
 		put("Play", "Hints", v.hints ? "1" : "0");
 		put("Play", "Tips", v.tips ? "1" : "0");
+		put("Play", "PlayerXP", f(v.playerXp));
 		put("Play", "ControllerButtons", v.padStyle == 1 ? "PlayStation" : "Xbox");
 		put("Debug", "Overlay", v.debugOverlay ? "1" : "0");
 		const bool ok = g_ini.Change([&puts](Ini::File::Edit& a_e) {
@@ -125,6 +126,7 @@ namespace Config
 		}
 		v.hints = Bool("Play", "Hints", v.hints);
 		v.tips = Bool("Play", "Tips", v.tips);
+		v.playerXp = std::clamp(Float("Play", "PlayerXP", v.playerXp), 0.0f, 3.0f);
 		{
 			const auto pad = Str("Play", "ControllerButtons", "Xbox");
 			v.padStyle = _stricmp(pad.c_str(), "PlayStation") == 0 || _stricmp(pad.c_str(), "PS") == 0 ? 1 : 0;

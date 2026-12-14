@@ -58,6 +58,8 @@ namespace Menu
 				}
 				Hint(Tr("Takes effect the next time the kitchen opens; kept in Hearthcooking.ini.").c_str());
 			}
+			Changed(UI::SliderFloat(L("Player experience").c_str(), &v.playerXp, 0.0f, 3.0f, "x%.2f"));
+			Hint(Tr("Experience toward your next level for each dish cooked by hand, more for a better dish. 0: none. Quick Cook gives none.").c_str());
 			UI::SeparatorText(L("Graphics").c_str());
 			{
 				static const char* kQ[] = { N_("Low (fastest)"), N_("Medium"), N_("High") };

@@ -205,6 +205,7 @@ namespace Cook
 		Phase                g_phase = Phase::Idle;
 		bool                 g_ovenStation = false;
 		bool                 g_quick = false;  // Quick Cook was chosen: let the game's menu be
+		int                  g_xpGiven = 0;    // the character-level experience the last dish gave
 		// The game's one-time help at a new station (closed with Tab) is up: the kitchen waits until it's read and closed.
 		// Opening over it hid it with the kitchen taking every key, so it was never closed and stayed open behind the game
 		// after cooking, which left the scroll-wheel zoom stuck.
@@ -1576,6 +1577,31 @@ namespace Cook
 			return id;
 		}
 
+		// Experience toward the player's next level (the bar under the skills, as a skill rising fills it): more for a
+		// better dish and a longer recipe; a burnt one gives none. A level-up then waits in the skills menu, as usual.
+		int GivePlayerXp(const Recipes::Recipe& a_r, hc::Tier a_tier)
+		{
+			const float mult = Config::Get().playerXp;
+			if (mult <= 0.0f || a_tier == hc::Tier::Burnt) {
+				return 0;
+			}
+			const float base = a_tier == hc::Tier::Masterwork ? 20.0f : a_tier == hc::Tier::Hearty ? 10.0f : 5.0f;
+			const float more = 2.0f * static_cast<float>((std::max)(0, static_cast<int>(a_r.ings.size()) - 1));
+			const int   xp = static_cast<int>(std::lround((base + more) * mult));
+			auto*       pc = RE::PlayerCharacter::GetSingleton();
+			auto*       skills = pc ? pc->GetInfoRuntimeData().skills : nullptr;
+			if (xp <= 0 || !skills || !skills->data) {
+				return 0;
+			}
+			const bool could = skills->CanLevelUp();
+			skills->data->xp += static_cast<float>(xp);
+			spdlog::info("Player experience +{} ({:.0f} of {:.0f} to the next level)", xp, skills->data->xp, skills->data->levelThreshold);
+			if (!could && skills->CanLevelUp()) {
+				RE::SendHUDMessage::ShowHUDMessage(Tr("You can level up").c_str());
+			}
+			return xp;
+		}
+
 		void Serve()
 		{
 			if (g_served || !g_recipe) {
@@ -1603,6 +1629,7 @@ namespace Cook
 			}
 			Recipes::Consume(*g_recipe);
 			g_given = Recipes::Give(*g_recipe, g_result.tier);
+			g_xpGiven = GivePlayerXp(*g_recipe, g_result.tier);
 			g_givenName = g_given && g_given->GetName() ? g_given->GetName() : g_recipe->name;
 			g_burntLook = g_result.tier == hc::Tier::Burnt;
 			g_phase = Phase::Result;
@@ -5695,6 +5722,8 @@ namespace Cook
 			TextC(bg, F.menu, W * 0.5f, ty + F.title->FontSize + S(26), Alpha(kGrey, a), Upper(g_givenName + (g_recipe && g_recipe->makes > 1 ? fmt::format(" x{}", g_recipe->makes) : "")), 0.2f, 0.8f);
 			if (g_result.tier == hc::Tier::Burnt && *g_result.burntWhy) {
 				TextC(bg, F.sans, W * 0.5f, ty + F.title->FontSize + S(64), Alpha(IM_COL32(230, 170, 150, 255), a), Tr(g_result.burntWhy), 0.05f, 0.8f);
+			} else if (g_xpGiven > 0) {
+				TextC(bg, F.sans, W * 0.5f, ty + F.title->FontSize + S(64), Alpha(kGold, a), TrF("+{} experience", g_xpGiven), 0.05f, 0.8f);
 			}
 			// how it went, on a card: each line marked as it helped or held it back; then what to do next time
 			std::vector<std::pair<double, std::string>> tips;
