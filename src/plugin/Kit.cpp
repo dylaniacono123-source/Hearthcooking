@@ -168,7 +168,11 @@ namespace Kit
 					return Any(x, { "kitchen", "butcher", "cleaver", "carving" }) ? 10 : In(n, "knife") ? 9 : 7;
 				}
 			case Role::Board:
-				return In(x, "cuttingboard") ? 10 : In(x, "breadboard") ? 8 : In(n, "cutting board") ? 9 : 0;
+				// (by its mesh: a mod's "cutting board" can be a whole table underneath)
+				if (Any(x, { "table", "counter", "shelf" })) {
+					return 0;
+				}
+				return In(x, "cuttingboard") ? 10 : In(x, "breadboard") ? 8 : In(n, "cutting board") && In(x, "board") ? 9 : 0;
 			case Role::Bowl:
 			case Role::SaltBowl:
 				if (Any(x, { "salt", "silver", "gold", "soup", "stew", "mammoth", "cheese", "dwe", "pot" }) || Any(n, { "bowl of", "soup", "stew" })) {
@@ -181,7 +185,12 @@ namespace Kit
 				}
 				return n == "wooden plate" ? 10 : In(x, "woodenplate") ? 9 : In(x, "woodplate") ? 8 : (f.type == 'M' && In(x, "plate")) ? 2 : 0;
 			case Role::Log:
-				return n == "firewood" ? 10 : In(x, "firewood") ? 9 : 0;
+				// by its mesh: a mod's item called "firewood" can be anything underneath (one is a gem); the name only
+				// helps a mesh that looks like wood
+				if (Any(x, { "pile", "stack", "bundle", "cart", "rack" })) {
+					return 0;
+				}
+				return In(x, "firewood") ? (n == "firewood" ? 10 : 9) : n == "firewood" && Any(x, { "log", "wood" }) ? 7 : 0;
 			case Role::Salt:
 				return n == "salt pile" ? 10 : (f.type == 'I' || f.type == 'A') && In(x, "salt") ? 5 : 0;
 			case Role::FirePit:
@@ -349,16 +358,25 @@ namespace Kit
 				spdlog::info("Kitchen: peel-like {} ({}, \"{}\", from {})", f.shown, f.type == 'F' ? "furniture" : f.type == 'S' ? "static" : "item", f.name, f.plugin);
 			}
 		}
+		// the picks 0.8.7 and before kept are looked at again, once (see below)
+		const bool repick = Config::IniFile().Get("Meshes", "Picks", "") != "2";
 		for (int k = 0; k < static_cast<int>(Role::Count); ++k) {
 			const auto role = static_cast<Role>(k);
 			auto&      m = g_mesh[k];
 			m = Mesh{};
 			// the best the game has
+			// (on a tie the game's own forms come first, then the shorter path: another mod's item with the same
+			// name is no better than the game's)
 			const Form* best = nullptr;
 			int         bestScore = 0;
+			const Role  scored = role == Role::SaltBowl ? Role::Bowl : role;
 			for (const auto& f : forms) {
-				const int s = Score(role == Role::SaltBowl ? Role::Bowl : role, f);
-				if (s > bestScore || (s == bestScore && s > 0 && best && f.path.size() < best->path.size())) {
+				const int s = Score(scored, f);
+				if (s <= 0) {
+					continue;
+				}
+				if (!best || s > bestScore ||
+					(s == bestScore && (Official(f) > Official(*best) || (Official(f) == Official(*best) && f.path.size() < best->path.size())))) {
 					best = &f;
 					bestScore = s;
 				}
@@ -384,7 +402,28 @@ namespace Kit
 			}
 			// what the INI says ("ours" for Hearthcooking's own)
 			const std::string key = kNames[k];
-			const auto        set = Ini(key.c_str());
+			auto              set = Ini(key.c_str());
+			// a pick kept by 0.8.7 or before that the kitchen wouldn't make now: it took another mod's item over the
+			// game's own on a tie, or went by a name alone (a mod's "firewood" that is a gem, a "cutting board" that is
+			// a table). Picked again once; a pick the kitchen would still make, or one it never made, stays.
+			if (repick && !set.empty() && Lower(set) != "ours" && best && Lower(set) != best->path) {
+				int  savedScore = 0;
+				bool savedOfficial = false, known = false;
+				for (const auto& f : forms) {
+					if (f.path == Lower(set)) {
+						known = true;
+						const int sc = Score(scored, f);
+						if (sc > savedScore || (sc == savedScore && Official(f))) {
+							savedScore = sc;
+							savedOfficial = Official(f);
+						}
+					}
+				}
+				if (known && (savedScore == 0 || (!savedOfficial && Official(*best) && bestScore >= savedScore))) {
+					spdlog::info("Kitchen: {} was {}; picked again: {}", key, set, best->shown);
+					set.clear();
+				}
+			}
 			if (Lower(set) == "ours") {
 				m = Mesh{};
 			} else if (!set.empty()) {
@@ -402,6 +441,9 @@ namespace Kit
 			}
 			spdlog::info("Kitchen: {:<8} {} {}{}", key, m.vanilla ? "the game's" : "ours      ", m.path.empty() ? "(none)" : m.path,
 				best && m.vanilla && m.path == best->shown ? fmt::format(" ({}, \"{}\", from {})", best->type == 'F' ? "furniture" : best->type == 'S' ? "static" : "item", best->name, best->plugin) : "");
+		}
+		if (repick) {
+			Config::IniFile().Set("Meshes", "Picks", "2");
 		}
 		// the clutter: the first of each that the game has, in this order
 		g_decor.clear();
