@@ -48,6 +48,7 @@ namespace Recipes
 		bool                        salted = false;  // salt is one of its ingredients
 		bool                        dough = false;   // the oven: there's dough to make
 		bool                        bread = false;   // it makes the game's plain Bread
+		bool                        topped = false;  // made from bread already baked (garlic bread): sliced and buttered, no dough
 		std::vector<Ingredient>     ings;
 	};
 

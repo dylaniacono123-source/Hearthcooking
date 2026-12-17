@@ -1514,6 +1514,8 @@ namespace Cook
 				g_topping = g_topping && !flour && !g_recipe->pie;
 				if (g_topping) {
 					// no dough to make: the bread is the base
+					// (nor any to judge: its butter counts as a dough's, and the verdict marked it down for not being kneaded)
+					g_oven = std::make_unique<hc::Oven>(false, g_recipe->salted, false);
 					g_doughNeeded = 0;
 					g_doughParts = 1;
 					g_ball = true;
@@ -5206,6 +5208,7 @@ namespace Cook
 				ry += S(40);
 				const std::string how = r->flow == hc::Flow::Pot ? Tr("In the pot: chopped, simmered and stirred") : r->flow == hc::Flow::Spit ? Tr("On the spit, turned over the fire")
 				                : r->pie                    ? Tr("A pie: dough, filling, a crimped edge, baked")
+				                : r->topped                 ? Tr("Sliced, buttered and baked in the oven")
 				                                            : Tr("Kneaded and baked in the oven");
 				TextC(dl, F.bookIt, rp.x + pw * 0.5f, ry, kInkSoft, how);
 				if (!r->source.empty()) {

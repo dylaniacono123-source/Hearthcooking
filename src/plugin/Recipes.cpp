@@ -369,6 +369,9 @@ namespace Recipes
 					r->salted |= in.role == Role::Salt;
 					r->dough |= in.role == Role::Dough;
 				}
+				// (as the kitchen has it: a loaf among its things, and no flour)
+				r->topped = r->flow == hc::Flow::Oven && !r->pie && std::any_of(r->ings.begin(), r->ings.end(), [](const Ingredient& i) { return i.bread; }) &&
+				            std::none_of(r->ings.begin(), r->ings.end(), [](const Ingredient& i) { return i.key.find("flour") != std::string::npos; });
 				// a roast with nothing to put on the spit is a stew after all
 				if (r->flow == hc::Flow::Spit && std::none_of(r->ings.begin(), r->ings.end(), [](const Ingredient& i) { return i.role == Role::Meat; })) {
 					r->flow = hc::Flow::Pot;
