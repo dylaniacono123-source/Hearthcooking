@@ -29,6 +29,7 @@ namespace Recipes
 		std::string         model;  // meshes\-relative
 		std::string         key;    // what it's matched by: its name and its model's words ("salt pile"), lower case - a
 		                            // translated name still matches through the model, which is never translated
+		bool                bread = false;  // the game's plain Bread, whatever the language calls it
 		int                 count = 1;
 		Role                role = Role::Toss;
 	};
@@ -46,6 +47,7 @@ namespace Recipes
 		bool                        pie = false;     // fillings on top and a crimped edge
 		bool                        salted = false;  // salt is one of its ingredients
 		bool                        dough = false;   // the oven: there's dough to make
+		bool                        bread = false;   // it makes the game's plain Bread
 		std::vector<Ingredient>     ings;
 	};
 

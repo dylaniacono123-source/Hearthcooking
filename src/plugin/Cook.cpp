@@ -324,6 +324,11 @@ namespace Cook
 		}
 		// what a unit is known by: its name and its model's words, so a translated name still matches
 		const std::string& KeyOf(const Unit& a_u) { return a_u.key.empty() ? a_u.name : a_u.key; }
+		// the game's plain bread, in any language
+		bool IsBread(const Unit& a_u)
+		{
+			return g_recipe && a_u.ing >= 0 && a_u.ing < static_cast<int>(g_recipe->ings.size()) && g_recipe->ings[a_u.ing].bread;
+		}
 		// an ingredient's key from its (shown) name
 		std::string IngKey(const std::string& a_name)
 		{
@@ -419,7 +424,7 @@ namespace Cook
 			if (n.find("dumpling") != std::string::npos) {
 				return 5.1;  // a little parcel
 			}
-			return n.find("braided") != std::string::npos || n == "bread" || n.find("potato bread") != std::string::npos ? 6.6 : 6.0;
+			return n.find("braided") != std::string::npos || (g_recipe && g_recipe->bread) || n.find("potato bread") != std::string::npos ? 6.6 : 6.0;
 		}
 		bool MenuBtnInk(const char* a_id, const std::string& a_label, float a_cx, float a_y, bool a_enabled);
 		std::vector<std::pair<Act, int>> g_acts;
@@ -1110,7 +1115,7 @@ namespace Cook
 						Kit::SetIngredientMesh(u.name, u.model);
 					}
 					{
-						std::string ln = u.name;
+						std::string ln = KeyOf(u);
 						std::transform(ln.begin(), ln.end(), ln.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 						u.bulb = ln.find("garlic") != std::string::npos && ln.find("bread") == std::string::npos;
 					}
@@ -1167,7 +1172,7 @@ namespace Cook
 		// A recipe card's line for cutting something up (garlic: broken into cloves first)
 		std::string DiceLine(const std::string& a_name, int a_count)
 		{
-			std::string l = a_name;
+			std::string l = IngKey(a_name);
 			std::transform(l.begin(), l.end(), l.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 			const std::string n = a_count > 1 ? TrF(" ({})", a_count) : std::string();
 			if (l.find("garlic") != std::string::npos && l.find("bread") == std::string::npos) {
@@ -1504,7 +1509,7 @@ namespace Cook
 					std::string n = KeyOf(u);
 					std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 					flour |= n.find("flour") != std::string::npos;
-					g_topping |= Lower(u.name) == "bread";
+					g_topping |= IsBread(u);
 				}
 				g_topping = g_topping && !flour && !g_recipe->pie;
 				if (g_topping) {
@@ -1517,7 +1522,7 @@ namespace Cook
 					for (auto& u : g_units) {
 						std::string n = KeyOf(u);
 						std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-						if (Lower(u.name) == "bread") {
+						if (IsBread(u)) {
 							u.thin = true;  // cut one way, into slices
 						}
 					}
@@ -1794,7 +1799,7 @@ namespace Cook
 			for (int i = 0; i < static_cast<int>(g_units.size()); ++i) {
 				std::string n = KeyOf(g_units[i]);
 				std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-				if (Lower(g_units[i].name) == "bread") {
+				if (IsBread(g_units[i])) {
 					return i;
 				}
 			}
@@ -1947,7 +1952,7 @@ namespace Cook
 			if (n.find("apple pie") != std::string::npos) {
 				return { { "egg" }, { "flour" }, { "butter" } };  // (after the apples are cut): the egg, the flour, the butter
 			}
-			if (n == "bread") {
+			if (g_recipe && g_recipe->bread) {
 				return { { "milk" }, { "flour", "butter" }, { "egg" } };  // the milk, then the flour, then the egg
 			}
 			if (n.find("crostata") != std::string::npos) {
@@ -2768,7 +2773,7 @@ namespace Cook
 								break;
 							}
 							// some doughs go together in an order (a sweet roll's milk last; a potato bread's milk before its flour)
-							std::string ln = u.name;
+							std::string ln = KeyOf(u);
 							std::transform(ln.begin(), ln.end(), ln.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 							if (const auto before = MustGoFirst(ln); !before.empty()) {
 								Toast(TrF("The {} goes in first", before));

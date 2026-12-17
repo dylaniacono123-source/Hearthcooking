@@ -242,6 +242,27 @@ namespace Recipes
 			return solid ? Role::Chop : Role::Toss;
 		}
 
+		// Hearthfire's baking things by what they are: butter wears the stews' mesh, so in a translated game neither its
+		// name nor its model says butter
+		const char* KnownWord(RE::TESBoundObject* a_form)
+		{
+			auto* dh = RE::TESDataHandler::GetSingleton();
+			static constexpr std::pair<RE::FormID, const char*> kKnown[] = { { 0x353C, "butter" }, { 0x3534, "milk" }, { 0x3538, "flour" } };
+			for (const auto& [id, word] : kKnown) {
+				if (dh && a_form && dh->LookupForm(id, "HearthFires.esm") == a_form) {
+					return word;
+				}
+			}
+			return nullptr;
+		}
+
+		// The game's plain Bread: by its name, or Skyrim.esm's own by its model (Bread01A) in a translated game. A mod's
+		// loaf only by its name
+		bool PlainBread(RE::TESBoundObject* a_form, const std::string& a_name, const std::string& a_key)
+		{
+			return Lower(a_name) == "bread" || ((a_form->GetFormID() >> 24) == 0 && a_key.find(" | bread") != std::string::npos);
+		}
+
 		std::string ModelOf(RE::TESBoundObject* a_form)
 		{
 			auto* m = a_form ? a_form->As<RE::TESModel>() : nullptr;
@@ -300,6 +321,7 @@ namespace Recipes
 				r->name = result->GetName();
 				r->source = SourceOf(cobj);
 				r->key = MatchKey(r->name, ModelOf(result));
+				r->bread = PlainBread(result, r->name, r->key);
 				r->makes = (std::max)(1, static_cast<int>(cobj->data.numConstructed));
 				const auto& low = r->key;
 				if (low.find("garlic bread") != std::string::npos) {
@@ -330,6 +352,10 @@ namespace Recipes
 						if (const char* ed = a_e.obj->GetFormEditorID(); ed && *ed) {
 							in.key += " " + Lower(ed);  // (its Editor ID too, when the game keeps them)
 						}
+						if (const char* w = KnownWord(a_e.obj)) {
+							in.key += std::string(" ") + w;
+						}
+						in.bread = PlainBread(a_e.obj, in.name, in.key);
 						in.count = a_e.count;
 						r->ings.push_back(std::move(in));
 					}
