@@ -11,6 +11,7 @@ namespace Kit
 	namespace
 	{
 		std::vector<std::string> g_knives;
+		std::vector<std::string> g_boards;
 		struct Seen
 		{
 			std::string shown, name, file;
@@ -275,6 +276,7 @@ namespace Kit
 	const std::vector<std::string>& Decor() { return g_decor; }
 
 	const std::vector<std::string>& Knives() { return g_knives; }
+	const std::vector<std::string>& Boards() { return g_boards; }
 
 	std::vector<std::string> MeshesLike(const std::string& a_name)
 	{
@@ -349,6 +351,17 @@ namespace Kit
 						g_knives.push_back(f.shown);
 					}
 					spdlog::info("Kitchen: knife-like {} ({}, \"{}\", from {})", f.shown, f.type == 'F' ? "furniture" : f.type == 'S' ? "static" : "item", f.name, f.plugin);
+				}
+			}
+		}
+		// every board (a mod's can be too small or odd to use), for the settings page
+		{
+			g_boards.clear();
+			std::set<std::string> seen;
+			for (const auto& f : forms) {
+				const bool board = Score(Role::Board, f) > 0 || (Any(f.file, { "cuttingboard", "breadboard", "choppingboard", "chopboard" }) && !Any(f.file, { "table", "counter", "shelf" }));
+				if (board && seen.insert(f.path).second) {
+					g_boards.push_back(f.shown);
 				}
 			}
 		}

@@ -38,25 +38,28 @@ namespace Menu
 			Hint(Tr("How far you look down on it.").c_str());
 			Changed(UI::SliderFloat(L("Zoom").c_str(), &v.zoom, 0.6f, 1.6f, "%.2f"));
 			{
-				// the knife, from every one the game has (for trying them)
-				const auto&  knives = Kit::Knives();
-				const auto&  now = Kit::Get(Kit::Role::Knife);
-				const std::string shown = now.vanilla ? now.path : Tr("Hearthcooking's own");
-				if (UI::BeginCombo(L("Knife").c_str(), shown.c_str())) {
-					if (UI::Selectable(L("The one it finds by itself").c_str(), false)) {
-						Kit::SetMesh(Kit::Role::Knife, "");
-					}
-					if (UI::Selectable(L("Hearthcooking's own").c_str(), !now.vanilla)) {
-						Kit::SetMesh(Kit::Role::Knife, "ours");
-					}
-					for (const auto& k : knives) {
-						if (UI::Selectable(k.c_str(), now.vanilla && _stricmp(now.path.c_str(), k.c_str()) == 0)) {
-							Kit::SetMesh(Kit::Role::Knife, k);
+				// the knife and the cutting board, from every one the game has (a mod's can be odd or too small)
+				auto pick = [](Kit::Role a_role, const char* a_label, const std::vector<std::string>& a_list) {
+					const auto&       now = Kit::Get(a_role);
+					const std::string shown = now.vanilla ? now.path : Tr("Hearthcooking's own");
+					if (UI::BeginCombo(L(a_label).c_str(), shown.c_str())) {
+						if (UI::Selectable(L("The one it finds by itself").c_str(), false)) {
+							Kit::SetMesh(a_role, "");
 						}
+						if (UI::Selectable(L("Hearthcooking's own").c_str(), !now.vanilla)) {
+							Kit::SetMesh(a_role, "ours");
+						}
+						for (const auto& k : a_list) {
+							if (UI::Selectable(k.c_str(), now.vanilla && _stricmp(now.path.c_str(), k.c_str()) == 0)) {
+								Kit::SetMesh(a_role, k);
+							}
+						}
+						UI::EndCombo();
 					}
-					UI::EndCombo();
-				}
-				Hint(Tr("Takes effect the next time the kitchen opens; kept in Hearthcooking.ini.").c_str());
+					Hint(Tr("Takes effect the next time the kitchen opens; kept in Hearthcooking.ini.").c_str());
+				};
+				pick(Kit::Role::Knife, N_("Knife"), Kit::Knives());
+				pick(Kit::Role::Board, N_("Cutting board"), Kit::Boards());
 			}
 			Changed(UI::SliderFloat(L("Player experience").c_str(), &v.playerXp, 0.0f, 3.0f, "x%.2f"));
 			Hint(Tr("Experience toward your next level for each dish cooked by hand, more for a better dish. 0: none. Quick Cook gives none.").c_str());

@@ -47,6 +47,7 @@ namespace Kit
 	// Every knife the game has (meshes), for picking one; and setting a role's mesh now (kept in the INI), "" for
 	// the one found by itself
 	const std::vector<std::string>& Knives();
+	const std::vector<std::string>& Boards();  // every cutting/bread board the load order has, to pick one from
 	void SetMesh(Role a_role, const std::string& a_path);
 
 	// An ingredient's mesh, kept in Hearthcooking.ini [Ingredients] once it's been used (like the kitchen's things)
