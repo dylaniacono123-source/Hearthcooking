@@ -654,9 +654,40 @@ namespace Cook
 			Put(P.pot, { L::kPotX, L::kPotY, 0.0 }, 0.0);
 		}
 
+		// The game's cutting board, when the one found is no board's shape: a board is a slab, its thickness well under
+		// its width. Snowberry Chalet's "cuttingboard" is a block 22 x 44 x 16 with things on it: fitted as a board it was
+		// either a sliver or a lump the food sank into, and couldn't be tipped. Ours is used for this visit instead (not
+		// written to the INI, so picking another on the settings page still works).
+		void CheckBoard()
+		{
+			if (P.board < 0 || !Game(Kit::Role::Board)) {
+				return;
+			}
+			Vec3 mn, mx;
+			if (!Scene::Bounds(P.board, mn, mx)) {
+				return;  // not measured yet
+			}
+			double e[3] = { mx.x - mn.x, mx.y - mn.y, mx.z - mn.z };
+			std::sort(e, e + 3);
+			if (e[1] > 0.01 && e[0] <= 0.25 * e[1]) {
+				return;  // a slab
+			}
+			static std::string s_warned;
+			if (s_warned != Kit::Get(Kit::Role::Board).path) {
+				s_warned = Kit::Get(Kit::Role::Board).path;
+				spdlog::warn("Kitchen: the cutting board {} is not a board's shape ({:.0f} x {:.0f} x {:.0f}): using ours (pick another on the settings page)",
+					s_warned, mx.x - mn.x, mx.y - mn.y, mx.z - mn.z);
+			}
+			Scene::Hide(P.board, true);
+			const auto ours = Kit::Ours(Kit::Role::Board);
+			P.board = ours.empty() ? -1 : Scene::Add(ours);
+			P.game[static_cast<int>(Kit::Role::Board)] = false;
+		}
+
 		void Refit()
 		{
 			CheckPot();
+			CheckBoard();
 			for (const auto& f : g_fits) {
 				Pose p;
 				if (FitBox(f.id, f.role == Kit::Role::Count ? Kit::Mesh{} : Kit::Get(f.role), f.at, f.size, f.rotZ, f.stretch, p)) {
