@@ -542,13 +542,13 @@ namespace Cook
 
 		// Fits a mesh's bounds into a box: its base's middle at a_at, a_size across (x, y) and high (z), turned a_rotZ
 		// (and the INI's turn and tilt for it). Uniform: as big as fits. Stretched: exactly the box.
-		bool FitBox(Scene::Id a_id, const Kit::Mesh& a_m, const Vec3& a_at, const Vec3& a_size, double a_rotZ, bool a_stretch, Pose& a_out)
+		bool FitBox(Scene::Id a_id, const Kit::Mesh& a_m, const Vec3& a_at, const Vec3& a_size, double a_rotZ, bool a_stretch, Pose& a_out, const Quat& a_pre = Quat{})
 		{
 			Vec3 mn, mx;
 			if (a_id < 0 || !Scene::Bounds(a_id, mn, mx)) {
 				return false;
 			}
-			const Quat q = RotZ(a_rotZ + a_m.turn * kPi / 180.0) * RotX(a_m.tilt * kPi / 180.0);
+			const Quat q = RotZ(a_rotZ + a_m.turn * kPi / 180.0) * RotX(a_m.tilt * kPi / 180.0) * a_pre;
 			Vec3       lo{ 1e9, 1e9, 1e9 }, hi{ -1e9, -1e9, -1e9 };
 			for (int c = 0; c < 8; ++c) {
 				const Vec3 v = q.Rotate({ (c & 1) ? mx.x : mn.x, (c & 2) ? mx.y : mn.y, (c & 4) ? mx.z : mn.z });
@@ -3873,8 +3873,28 @@ namespace Cook
 			if (P.board >= 0) {
 				const auto pose = g_flow != hc::Flow::Spit ? g_boardPose : hc::BoardPose(0.0, L::kBoardY);
 				if (Game(Kit::Role::Board)) {
+					// Sized by its top, not its height: a mod's board can have a handle, feet, food or a knife on it, or
+					// stand on its edge, and fitting its height to a board's thickness shrank it to a sliver. Laid flat
+					// (its thinnest side down) and turned long side across, unless the INI turns or tilts it itself.
+					const auto& km = Kit::Get(Kit::Role::Board);
+					Quat        pre{};
+					Vec3        bmn, bmx;
+					if (km.turn == 0.0 && km.tilt == 0.0 && Scene::Bounds(P.board, bmn, bmx)) {
+						const double ex = bmx.x - bmn.x, ey = bmx.y - bmn.y, ez = bmx.z - bmn.z;
+						double       w = ex, d = ey;
+						if (ex < ey && ex < ez) {
+							pre = RotY(kPi * 0.5);  // on its side, thin along x
+							w = ez, d = ey;
+						} else if (ey < ex && ey < ez) {
+							pre = RotX(kPi * 0.5);  // standing up, thin along y
+							w = ex, d = ez;
+						}
+						if (d > w) {
+							pre = RotZ(kPi * 0.5) * pre;
+						}
+					}
 					Pose p0;
-					if (FitBox(P.board, Kit::Get(Kit::Role::Board), { 0.0, 0.0, -L::kBoardH * 0.5 }, { L::kBoardW, L::kBoardD, L::kBoardH * 2.0 }, 0.0, false, p0)) {
+					if (FitBox(P.board, km, { 0.0, 0.0, -L::kBoardH * 0.5 }, { L::kBoardW, L::kBoardD, 0.0 }, 0.0, false, p0, pre)) {
 						const Quat t = RotY(pose.tilt);
 						Scene::Place(P.board, pose.c + t.Rotate(p0.pos), t * p0.q, p0.s);
 						Scene::Hide(P.board, false);
