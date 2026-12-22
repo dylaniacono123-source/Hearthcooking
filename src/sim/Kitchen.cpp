@@ -29,8 +29,18 @@ namespace hc
 			return a_y < 0.0 ? -r : r;
 		}
 
+		// Difficulty, -2 (very easy) .. 2 (very hard), 0 as the kitchen was made: how wide "done just right" is, how
+		// quickly a dish falls off it, how far past done it burns, and how good a dish must be for each tier.
+		int g_difficulty = 0;
+
+		double D() { return static_cast<double>(g_difficulty); }
+
 		double Window(double a_v, double a_lo, double a_hi, double a_under, double a_over)
 		{
+			a_lo += 0.03 * D();
+			a_hi -= 0.04 * D();
+			a_under *= 1.0 + 0.2 * D();
+			a_over *= 1.0 + 0.2 * D();
 			if (a_v < a_lo) {
 				return m::Clamp(1.0 - (a_lo - a_v) * a_under, 0.0, 1.0);
 			}
@@ -42,6 +52,9 @@ namespace hc
 
 		const char* Pick3(double a_s, const char* a_good, const char* a_mid, const char* a_bad) { return a_s >= 0.8 ? a_good : a_s >= 0.5 ? a_mid : a_bad; }
 	}
+
+	void SetDifficulty(int a_level) { g_difficulty = a_level < -2 ? -2 : a_level > 2 ? 2 : a_level; }
+	int  Difficulty() { return g_difficulty; }
 
 	const char* TierName(Tier a_tier)
 	{
@@ -596,18 +609,18 @@ namespace hc
 		if (a_burnt) {
 			r.tier = Tier::Burnt;
 			r.burntWhy = a_burntWhy;
-		} else if (r.quality >= 0.82) {
+		} else if (r.quality >= 0.82 + 0.04 * D()) {
 			r.tier = Tier::Masterwork;
-		} else if (r.quality >= 0.6) {
+		} else if (r.quality >= 0.6 + 0.05 * D()) {
 			r.tier = Tier::Hearty;
 		} else {
 			r.tier = Tier::Plain;
 		}
 		if (!a_burnt && a_key >= 0 && a_key < a_count) {
 			const double k = a_lines[a_key].score;
-			if (k < 0.4 && r.tier > Tier::Plain) {
+			if (k < 0.4 + 0.05 * D() && r.tier > Tier::Plain) {
 				r.tier = Tier::Plain;
-			} else if (k < 0.97 && r.tier > Tier::Hearty) {  // (a masterwork only when it came out done just right, in the gold)
+			} else if (k < 0.97 + 0.01 * D() && r.tier > Tier::Hearty) {  // (a masterwork only when it came out done just right, in the gold)
 				r.tier = Tier::Hearty;
 			}
 		}
@@ -689,7 +702,7 @@ namespace hc
 		const char*  dv = _cook < 0.6 ? "Still raw" : _cook < 0.92 ? "Not quite done" : _cook <= 1.3 ? "Cooked through, just right" : _cook < 1.9 ? "Cooked a bit long" : "Boiled to mush";
 		l[5] = { "How done", dv, done };
 		w[5] = 0.25;
-		return Grade(l, w, 6, 5, _burn >= 1.0, "It caught on the bottom and burnt");
+		return Grade(l, w, 6, 5, _burn >= 1.0 - 0.2 * D(), "It caught on the bottom and burnt");
 	}
 
 	// ------------------------------------------------------------------ the spit
@@ -743,7 +756,7 @@ namespace hc
 	{
 		int n = 0;
 		for (double b : _band) {
-			n += b > 1.85;
+			n += b > 1.85 - 0.12 * D();
 		}
 		return n;
 	}
@@ -763,7 +776,7 @@ namespace hc
 		w[2] = -1.0;  // (the heat isn't judged: it shows in what it does to the dish)
 		l[3] = { "The salt", _salt.Verdict(), _salt.Score() };
 		w[3] = _salt.wanted ? 0.15 : -1.0;
-		const bool burnt = Charred() >= 4 || mean > 1.7;
+		const bool burnt = Charred() >= 4 || mean > 1.7 - 0.12 * D();
 		Result r = Grade(l, w, 4, 1, burnt, Charred() >= 4 ? "One side went black" : "Left over the fire too long");
 		if (!burnt && even < 0.6 && r.tier > Tier::Plain) {
 			r.tier = Tier::Plain;  // (one side done and the other not is no better than plain, however done it is on the whole)
@@ -873,6 +886,6 @@ namespace hc
 		w[3] = 0.4;
 		l[4] = { "The salt", _salt.Verdict(), _salt.Score() };
 		w[4] = _salt.wanted ? 0.1 : -1.0;
-		return Grade(l, w, 5, 3, _brown > 1.6, "Left in the oven too long");
+		return Grade(l, w, 5, 3, _brown > 1.6 - 0.2 * D(), "Left in the oven too long");
 	}
 }

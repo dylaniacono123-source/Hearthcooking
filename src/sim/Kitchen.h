@@ -356,4 +356,8 @@ namespace hc
 	// a_key is the line that says whether it's done at all: under 0.4 the dish can be no better than Plain, under 0.97
 	// no better than Hearty, however well the rest went.
 	Result Grade(const Line* a_lines, const double* a_weights, int a_count, int a_key, bool a_burnt, const char* a_burntWhy);
+
+	// -2 very easy, -1 easy, 0 normal, 1 hard, 2 very hard: how forgiving "done", burning and the tiers are
+	void SetDifficulty(int a_level);
+	int  Difficulty();
 }

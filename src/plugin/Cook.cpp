@@ -5892,6 +5892,7 @@ namespace Cook
 				g_quick = false;  // they asked for the game's own menu
 				return;
 			}
+			hc::SetDifficulty(Config::Get().difficulty);
 			if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(kTutorialMenu)) {
 				g_helpWait = true;  // the game's help first; the kitchen opens once it's closed
 				spdlog::info("The game's help is up: the kitchen waits for it to close");

@@ -61,6 +61,15 @@ namespace Menu
 				pick(Kit::Role::Knife, N_("Knife"), Kit::Knives());
 				pick(Kit::Role::Board, N_("Cutting board"), Kit::Boards());
 			}
+			{
+				static const char* kD[] = { N_("Very easy"), N_("Easy"), N_("Normal"), N_("Hard"), N_("Very hard") };
+				int d = std::clamp(v.difficulty, -2, 2) + 2;
+				if (UI::SliderInt(L("Difficulty").c_str(), &d, 0, 4, Tr(kD[std::clamp(d, 0, 4)]).c_str())) {
+					v.difficulty = d - 2;
+					Changed(true);
+				}
+				Hint(Tr("How forgiving cooking is: how wide 'done just right' is, how long past done before it burns, and how good a dish must be to come out Hearty or Masterwork.").c_str());
+			}
 			Changed(UI::SliderFloat(L("Player experience").c_str(), &v.playerXp, 0.0f, 3.0f, "x%.2f"));
 			Hint(Tr("Experience toward your next level for each dish cooked by hand, more for a better dish. 0: none. Quick Cook gives none.").c_str());
 			UI::SeparatorText(L("Graphics").c_str());

@@ -46,6 +46,7 @@ namespace Config
 		bool  hints = true;         // the line at the bottom saying what to do next
 		bool  tips = true;          // a short tip the first time each step comes up
 		int   padStyle = 0;         // the controller's button names: 0 Xbox, 1 PlayStation
+		int   difficulty = 0;       // -2 very easy .. 2 very hard (0 as made): how forgiving cooking is
 		float playerXp = 1.0f;      // character-level experience for a dish cooked by hand: 1 as it is, 0 none, up to 3
 
 		// Diagnostics
