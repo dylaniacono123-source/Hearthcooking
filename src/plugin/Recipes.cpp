@@ -7,6 +7,7 @@
 
 #include "EspIds.h"
 
+#include <sstream>
 #include <unordered_set>
 
 namespace Recipes
@@ -24,6 +25,9 @@ namespace Recipes
 			bool       used = false;
 			std::vector<RE::Effect*> ours;  // the effects we made for it
 			std::vector<RE::BGSKeyword*> keywords;
+			bool        bound = false;  // the form has been made into the dish
+			std::string plugin;         // the game's dish as plugin + local ID, for the shared table
+			RE::FormID  local = 0;
 		};
 		std::array<Slot, EspIds::kDishSlots> g_slots;
 		std::unordered_map<RE::FormID, std::uint8_t> g_best;  // the game's dish -> the best tier made (+1; 0 none)
@@ -133,9 +137,7 @@ namespace Recipes
 			s->equipSlot = a_base->equipSlot;
 			// the effects: stronger and longer, or weaker and shorter
 			s->effects.clear();
-			for (auto* e : slot.ours) {
-				delete e;
-			}
+			// (the old effects aren't deleted: an active buff may still point at them)
 			slot.ours.clear();
 			// (burnt: half as strong and half as long. Never none: the game's item card reads a potion's strongest
 			// effect without checking, and a dish with no effects crashes the inventory)
@@ -197,8 +199,68 @@ namespace Recipes
 			slot.base = a_base->GetFormID();
 			slot.tier = a_tier;
 			slot.used = true;
+			slot.bound = true;
+			if (const auto* file = a_base->GetFile(0)) {
+				slot.plugin = file->GetFilename();
+				slot.local = a_base->GetLocalFormID();
+			}
 			spdlog::info("Dish {:03}: {} ({:08X}), worth {}", a_k, name, slot.base, value);
 			return true;
+		}
+
+		// Which slot is which dish, shared by every save, so the dishes can be made before any save loads
+		constexpr const char* kTable = "Data/SKSE/Plugins/Hearthcooking_dishes.tsv";
+
+		void WriteTable()
+		{
+			const std::string tmp = std::string(kTable) + ".tmp";
+			{
+				std::ofstream out(tmp, std::ios::trunc);
+				for (int k = 0; k < EspIds::kDishSlots; ++k) {
+					const auto& s = g_slots[k];
+					if (s.used && !s.plugin.empty()) {
+						out << k << '\t' << static_cast<int>(s.tier) << '\t' << s.local << '\t' << s.plugin << '\n';
+					}
+				}
+				if (!out) {
+					spdlog::error("Could not write {}", tmp);
+					return;
+				}
+			}
+			std::error_code ec;
+			std::filesystem::rename(tmp, kTable, ec);
+			if (ec) {
+				spdlog::error("Could not replace {}: {}", kTable, ec.message());
+			}
+		}
+
+		void ReadTable()
+		{
+			auto*         dh = RE::TESDataHandler::GetSingleton();
+			std::ifstream in(kTable);
+			std::string   line;
+			int           bound = 0;
+			while (dh && std::getline(in, line)) {
+				std::istringstream row(line);
+				int                k = -1, tier = 0;
+				RE::FormID         local = 0;
+				std::string        plugin;
+				if (!(row >> k >> tier >> local) || !std::getline(row >> std::ws, plugin) || k < 0 || k >= EspIds::kDishSlots || tier < 0 || tier > 3) {
+					continue;
+				}
+				auto* base = dh->LookupForm<RE::AlchemyItem>(local, plugin);
+				if (base && Bind(k, base, static_cast<hc::Tier>(tier))) {
+					++bound;
+				} else {
+					// that mod is off: keep the slot and its line for when it's back
+					auto& s = g_slots[k];
+					s.used = true;
+					s.tier = static_cast<hc::Tier>(tier);
+					s.plugin = plugin;
+					s.local = local;
+				}
+			}
+			spdlog::info("Made {} dishes from the shared table", bound);
 		}
 
 		int SlotFor(RE::FormID a_base, hc::Tier a_tier)
@@ -428,6 +490,7 @@ namespace Recipes
 		if (found < EspIds::kDishSlots) {
 			spdlog::error("Only {} of the {} dishes are in {} - is the plugin enabled?", found, EspIds::kDishSlots, EspIds::kPlugin);
 		}
+		ReadTable();  // before any save is loaded, so restored buffs find their effects
 	}
 
 	std::string MatchKey(const std::string& a_name, const std::string& a_model)
@@ -584,6 +647,8 @@ namespace Recipes
 					if (k < 0 || !Bind(k, base, a_tier)) {
 						spdlog::warn("No dish left for {} {}: giving the plain one", hc::TierName(a_tier), a_r.name);
 						k = -1;
+					} else {
+						WriteTable();
 					}
 				}
 				if (k >= 0) {
@@ -704,6 +769,7 @@ namespace Recipes
 	{
 		std::lock_guard lk(g_mtx);
 		std::uint32_t   type = 0, version = 0, length = 0;
+		bool            changed = false;
 		while (a_intfc->GetNextRecordInfo(type, version, length)) {
 			if (type == 'HCDS') {
 				std::uint32_t n = 0;
@@ -719,10 +785,19 @@ namespace Recipes
 					if (slot >= EspIds::kDishSlots || !a_intfc->ResolveFormID(base, fixed)) {
 						continue;
 					}
+					const auto& now = g_slots[slot];
+					if (now.bound && now.base == fixed && now.tier == static_cast<hc::Tier>(tier)) {
+						++bound;
+						continue;  // already made: leave it alone
+					}
+					if (now.used) {
+						spdlog::warn("Dish {:03} differs between this save and the shared table: using the save's", slot);
+					}
 					auto* form = RE::TESForm::LookupByID<RE::AlchemyItem>(fixed);
 					if (form && Bind(slot, form, static_cast<hc::Tier>((std::min)(tier, std::uint8_t(3))))) {
 						++bound;
-					} else {
+						changed = true;
+					} else if (!g_slots[slot].used) {
 						// the dish's mod is gone: keep the slot taken so it isn't given to another dish
 						g_slots[slot].used = true;
 						g_slots[slot].base = fixed;
@@ -745,28 +820,15 @@ namespace Recipes
 				}
 			}
 		}
+		if (changed) {
+			WriteTable();
+		}
 	}
 
 	void Revert()
 	{
 		std::lock_guard lk(g_mtx);
-		for (int k = 0; k < EspIds::kDishSlots; ++k) {
-			auto& s = g_slots[k];
-			if (!s.used) {
-				continue;
-			}
-			if (auto* f = SlotForm(k)) {
-				f->fullName = "Hearthcooking Dish";
-				f->effects.clear();
-				if (!s.keywords.empty()) {
-					f->RemoveKeywords(s.keywords);
-				}
-			}
-			for (auto* e : s.ours) {
-				delete e;
-			}
-			s = Slot{};
-		}
+		// the dishes stay as they are: clearing them here left restored buffs with no effect to go back to
 		g_best.clear();
 	}
 }
